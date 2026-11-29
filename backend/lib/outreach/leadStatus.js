@@ -104,28 +104,51 @@ export const onReplyReceived = async ({ leadId, channel, from, snippet }) => {
  * @param {{leadId:string, channel:"EMAIL"|"WHATSAPP", address:string,
  *   verdict:{kind:"UNSUBSCRIBE"|"DECLINE", phrase:string}}} input
  */
-export const onOptOut = async ({ leadId, channel, address, verdict }) => {
+export const onOptOut = async ({ leadId, channel, address, verdict, replyFrom = null }) => {
   const kind = channel === "WHATSAPP" ? "PHONE" : "EMAIL";
-  const value = kind === "EMAIL" ? String(address).trim().toLowerCase() : String(address).trim();
+  // The address we wrote to, and the one that answered when a colleague
+  // replied for a shared inbox (Alex Holmes answering for info@): both asked.
+  const values = kind === "EMAIL"
+    ? [...new Set([address, replyFrom].filter((a) => a && String(a).includes("@")).map((a) => String(a).trim().toLowerCase()))]
+    : [String(address).trim()];
   const said = verdict.kind === "UNSUBSCRIBE" ? "asked not to be contacted" : "declined";
   const reason = `Replied "${verdict.phrase}" — ${said} (${new Date().toISOString().slice(0, 10)}).`;
   try {
-    await prisma.suppressionEntry.upsert({
-      where: { kind_value: { kind, value } },
-      create: { kind, value, reason },
-      update: { reason },
-    });
-    if (kind === "EMAIL") {
-      await prisma.contact.updateMany({
-        where: { kind: "EMAIL", value: { equals: value, mode: "insensitive" } },
-        data: { isSuppressed: true },
+    for (const value of values) {
+      await prisma.suppressionEntry.upsert({
+        where: { kind_value: { kind, value } },
+        create: { kind, value, reason },
+        update: { reason },
       });
+      if (kind === "EMAIL") {
+        await prisma.contact.updateMany({
+          where: { kind: "EMAIL", value: { equals: value, mode: "insensitive" } },
+          data: { isSuppressed: true },
+        });
+      }
+    }
+    // "Unsubscribe" speaks for the company, not one inbox, so its own domain is
+    // blocked too. Only a domain the company owns: a Gmail or ISP address
+    // (bigpond, internode) shares its domain with thousands of other people.
+    if (kind === "EMAIL" && verdict.kind === "UNSUBSCRIBE") {
+      const lead = await prisma.lead.findUnique({
+        where: { id: leadId }, select: { company: { select: { domains: { select: { domain: true } } } } },
+      });
+      const own = new Set((lead?.company?.domains || []).map((d) => d.domain.toLowerCase()));
+      for (const domain of new Set(values.map((v) => v.split("@")[1]))) {
+        if (!own.has(domain)) continue;
+        await prisma.suppressionEntry.upsert({
+          where: { kind_value: { kind: "DOMAIN", value: domain } },
+          create: { kind: "DOMAIN", value: domain, reason },
+          update: {},
+        });
+      }
     }
   } catch (err) {
     logger.error({ leadId, kind, msg: err.message }, "opt-out could not be written to the suppression list");
   }
   const toStatus = verdict.kind === "UNSUBSCRIBE" ? "DO_NOT_CONTACT" : "NOT_INTERESTED";
-  return advance(leadId, toStatus, `${reason} ${value} suppressed.`);
+  return advance(leadId, toStatus, `${reason} ${values.join(", ")} suppressed.`);
 };
 
 /**

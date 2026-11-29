@@ -798,7 +798,7 @@ export const syncReplies = async ({ account }) => {
     // but it is also the answer our footer promises to honour.
     const optOut = classifyOptOut({ body: hit.snippet || "", subject: hit.subject || "" });
     if (optOut.isOptOut) {
-      await onOptOut({ leadId: thread.leadId, channel: "EMAIL", address: thread.recipientEmail, verdict: optOut });
+      await onOptOut({ leadId: thread.leadId, channel: "EMAIL", address: thread.recipientEmail, replyFrom: hit.from, verdict: optOut });
       logger.info({ threadId: thread.id, kind: optOut.kind, phrase: optOut.phrase }, "reply was an opt-out — address suppressed");
     }
     replies += 1;
