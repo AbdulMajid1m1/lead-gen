@@ -3,6 +3,7 @@ import {
   ensureSource, recordSourceRecord, resolveCompany, recordContact, recordFact,
 } from "../provenance/recorder.js";
 import { normalizeCompanyName, normalizeDomain, normalizeCityLabel } from "../../utils/normalize.js";
+import { hostedPlatformFor } from "../verify/hostedPlatforms.js";
 import { normaliseCountryCode, COUNTRY_NAMES } from "../../utils/countries.js";
 import { classifySeniority } from "../extract/people.js";
 import { isRoleAddress } from "../outreach/sendPolicy.js";
@@ -96,8 +97,15 @@ export const normalizeImportRow = (raw = {}) => {
   const warnings = [];
 
   const website = text(raw.website, 300);
-  const domain = website ? normalizeDomain(website) : null;
-  if (website && !domain) warnings.push(`"${website}" is not a website address, so it was left out.`);
+  // A Facebook page, a Wix site or a Google Sites page is not the company's
+  // domain: the domain is the platform's, and it is the strongest identity key
+  // there is. Kept as one, it filed Voltec Auto Electrics under an Italian
+  // restaurant that already owned facebook.com, and skipped every later row
+  // with a Facebook page as "the same company".
+  const platform = website ? hostedPlatformFor(website) : null;
+  const domain = website && !platform ? normalizeDomain(website) : null;
+  if (platform) warnings.push(`"${website}" is a ${platform.label}, not the company's own website, so it is not used to match companies.`);
+  else if (website && !domain) warnings.push(`"${website}" is not a website address, so it was left out.`);
 
   const emails = emailsFromInput(raw.email);
   if (text(raw.email, 500) && !emails.length) warnings.push(`"${text(raw.email, 80)}" is not an email address.`);

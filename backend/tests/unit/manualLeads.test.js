@@ -29,6 +29,15 @@ describe("normalizeImportRow", () => {
     expect(bad.warnings[0]).toMatch(/not a website/);
   });
 
+  it("never takes a shared host's domain as the company's", () => {
+    for (const website of ["https://www.facebook.com/voltecautoelectrics", "majorsmobilemechanix.wixsite.com/home", "https://sites.google.com/view/gk-small-engines"]) {
+      const { row, warnings } = normalizeImportRow({ company: "Voltec", website });
+      expect(row.domain).toBeNull();
+      expect(row.website).toBeNull();
+      expect(warnings[0]).toMatch(/not the company's own website/);
+    }
+  });
+
   it("takes every address in a cell and drops what is not an email", () => {
     expect(emailsFromInput("Info <INFO@x.ae>; sales@x.ae, info@x.ae")).toEqual(["info@x.ae", "sales@x.ae"]);
     expect(emailsFromInput("mailto:hr@x.ae")).toEqual(["hr@x.ae"]);
