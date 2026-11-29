@@ -176,6 +176,10 @@ export const eligibleLeads = async ({ lane, settings, excludeLeadIds = [], take 
       sendMode: "AUTO",
       // A lead already in any conversation is not a cold prospect any more.
       threads: { none: {} },
+      // Nor is one a person has queued in another live campaign: the lane
+      // would otherwise send it from the lane's mailbox before that campaign
+      // reached it from the one its launcher chose.
+      campaignRecipients: { none: { campaign: { status: { in: ["SCHEDULED", "RUNNING", "PAUSED"] } } } },
       company: { is: laneCompanyWhere(lane) },
       // Leads only, never the promoter book. A lead with no run at all is an
       // ordinary lead, so the null case has to be spelled out separately —

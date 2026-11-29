@@ -69,8 +69,12 @@ export const verifySmtp = async (account) => {
  * Returns the RFC Message-ID the message went out with, which is what reply
  * detection later matches In-Reply-To against.
  */
+/** LeadAttachment rows in the shape nodemailer sends. */
+export const toMailAttachments = (rows = []) =>
+  rows.map((a) => ({ filename: a.filename, content: Buffer.from(a.data), contentType: a.mimeType }));
+
 export const sendMail = async ({
-  account, to, subject, body, signature = null, inReplyTo = null, references = [],
+  account, to, subject, body, signature = null, inReplyTo = null, references = [], attachments = [],
 }) => {
   const transport = buildTransport(account);
   try {
@@ -93,6 +97,7 @@ export const sendMail = async ({
       // a subject `isUnsubscribeSubject` recognises.
       list: { unsubscribe: `mailto:${account.replyTo || account.email}?subject=unsubscribe` },
       ...threadHeaders({ inReplyTo, references }),
+      ...(attachments.length ? { attachments: toMailAttachments(attachments) } : {}),
     });
     // `text` comes back so the caller can store exactly what was sent — the
     // thread history should match the recipient's inbox, signature included.

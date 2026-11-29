@@ -17,6 +17,8 @@ vi.mock("../../prismaClient.js", () => ({
     suppressionEntry: { findFirst: vi.fn().mockResolvedValue(null) },
     contact: { findFirst: vi.fn().mockResolvedValue(null) },
     signature: { findUnique: vi.fn().mockResolvedValue(null), findFirst: vi.fn().mockResolvedValue(null) },
+    // Read just before the mailer; no concept image on these leads.
+    leadAttachment: { findMany: vi.fn().mockResolvedValue([]) },
   },
 }));
 vi.mock("../../lib/outreach/mailer.js", () => ({

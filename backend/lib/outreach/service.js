@@ -319,8 +319,15 @@ export const sendInitialEmail = async ({
   const blocked = await sendIsBlocked({ lead, recipientEmail: to, signature, automated });
   if (blocked) return { ok: false, error: blocked };
 
-  const sent = await sendMail({ account, to, subject, body, signature });
+  // The concept made for this company goes with the opener only. The newest
+  // one wins, so re-importing a lead with a better image replaces the old.
+  const attachments = await prisma.leadAttachment.findMany({
+    where: { leadId }, orderBy: { createdAt: "desc" }, take: 1,
+  });
+  const sent = await sendMail({ account, to, subject, body, signature, attachments });
   if (!sent.ok) return { ok: false, error: `Sending failed: ${sent.error}` };
+  // The thread shows what the recipient got, attachment included.
+  if (attachments.length) sent.text = `${sent.text || body}\n\n[Attached: ${attachments.map((a) => a.filename).join(", ")}]`;
 
   // A draft whose authored sequence is empty asked for no chase at all.
   const draftChases = draftId

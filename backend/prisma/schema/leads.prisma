@@ -38,6 +38,7 @@ model Lead {
   emailDrafts        LeadEmailDraft[]
   campaignRecipients CampaignRecipient[]
   threads            OutreachThread[]
+  attachments        LeadAttachment[]
   /// Set once this lead has been promoted into the client book. Optional and
   /// one-to-one — a lead is only ever a customer once.
   client             Client?
@@ -48,6 +49,23 @@ model Lead {
   @@index([primaryOpportunity])
   @@index([newestEvidenceAt])
   @@index([type])
+}
+
+/// A file that goes out with this lead's first email: a website concept made
+/// for this one company. Kept in the database because it is small (a few
+/// hundred kilobytes), written once and read only when that email is sent.
+/// Follow-ups never carry it; the opener already did.
+model LeadAttachment {
+  id        String   @id @default(cuid())
+  leadId    String
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  filename  String   @db.VarChar(120)
+  mimeType  String   @db.VarChar(60)
+  data      Bytes
+  sizeBytes Int
+  createdAt DateTime @default(now())
+
+  @@index([leadId])
 }
 
 model LeadOpportunity {
