@@ -5,7 +5,7 @@ import { recordBounce } from "./deliverability.js";
 import { classifyAutoReply } from "./autoReply.js";
 import { classifyOptOut, isUnsubscribeSubject } from "./optOut.js";
 import { sendWhatsAppText, getWhatsAppAccount, listWhatsAppAccounts } from "./whatsapp.js";
-import { resolveSignature, signatureSuffix } from "./signature.js";
+import { resolveSignature, signatureSuffix, signatureForRecipient } from "./signature.js";
 import { postalAddressRequiredFor } from "./sendPolicy.js";
 import { toActor } from "./attribution.js";
 import { followUpTemplate, productFollowUpTemplate, whatsappFollowUpTemplate } from "../research/templates.js";
@@ -157,7 +157,7 @@ export const sendWhatsAppForLead = async ({
   // The chat form of the signature: two lines, no rule. A formatted block in a
   // WhatsApp bubble reads as spam.
   const signature = await resolveSignature({ signatureId: signatureId ?? device.signatureId ?? undefined });
-  const text = `${message}${signatureSuffix(message, signature, { channel: "WHATSAPP" })}`;
+  const text = `${message}${signatureSuffix(message, signatureForRecipient(signature, lead.company?.countryCode), { channel: "WHATSAPP" })}`;
 
   const sent = await sendWhatsAppText({ accountId: device.id, phone, text });
   if (!sent.ok) return { ok: false, error: sent.error };
@@ -324,7 +324,10 @@ export const sendInitialEmail = async ({
   const attachments = await prisma.leadAttachment.findMany({
     where: { leadId }, orderBy: { createdAt: "desc" }, take: 1,
   });
-  const sent = await sendMail({ account, to, subject, body, signature, attachments });
+  const sent = await sendMail({
+    account, to, subject, body, attachments,
+    signature: signatureForRecipient(signature, lead.company?.countryCode),
+  });
   if (!sent.ok) return { ok: false, error: `Sending failed: ${sent.error}` };
   // The thread shows what the recipient got, attachment included.
   if (attachments.length) sent.text = `${sent.text || body}\n\n[Attached: ${attachments.map((a) => a.filename).join(", ")}]`;
@@ -461,7 +464,8 @@ export const sendFollowUp = async ({ account, threadId, sentBy = null, automated
   // A follow-up signs off the same way the initial email did, so the thread
   // reads as one person rather than two.
   const sent = await sendMail({
-    account, to: thread.recipientEmail, subject, body, signature,
+    account, to: thread.recipientEmail, subject, body,
+    signature: signatureForRecipient(signature, thread.lead.company?.countryCode),
     inReplyTo: lastOutbound?.messageId || null,
     references: thread.messages.filter((m) => m.direction === "OUTBOUND" && m.messageId).map((m) => m.messageId),
   });
@@ -540,7 +544,8 @@ export const sendReply = async ({ account, threadId, body, subject = null, signa
   const finalSubject = (subject?.trim() || (thread.subject.startsWith("Re:") ? thread.subject : `Re: ${thread.subject}`)).slice(0, 255);
 
   const sent = await sendMail({
-    account, to: thread.recipientEmail, subject: finalSubject, body: text, signature,
+    account, to: thread.recipientEmail, subject: finalSubject, body: text,
+    signature: signatureForRecipient(signature, thread.lead.company?.countryCode),
     inReplyTo: newest?.messageId || null,
     references,
   });
@@ -656,7 +661,7 @@ export const sendWhatsAppFollowUp = async ({ device, threadId, sentBy = null, au
 
   // The same sign-off the first message used, so the chat reads as one person.
   const signature = await resolveSignature({ signatureId: thread.signatureId ?? device.signatureId ?? undefined });
-  const text = `${body}${signatureSuffix(body, signature, { channel: "WHATSAPP" })}`;
+  const text = `${body}${signatureSuffix(body, signatureForRecipient(signature, thread.lead.company?.countryCode), { channel: "WHATSAPP" })}`;
 
   const sent = await sendWhatsAppText({ accountId: device.id, phone: thread.recipientEmail, text });
   if (!sent.ok) return { ok: false, error: `Sending failed: ${sent.error}` };

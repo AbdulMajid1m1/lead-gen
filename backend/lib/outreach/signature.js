@@ -1,4 +1,5 @@
 import prisma from "../../prismaClient.js";
+import { postalAddressRequiredFor } from "./sendPolicy.js";
 
 /**
  * Sign-off rendering.
@@ -170,6 +171,18 @@ export const listSignatures = () =>
  * default. `signatureId: null` passed explicitly means "no signature" and is
  * honoured — it is the only way to send an unsigned email once one is set up.
  */
+/**
+ * The sign-off as one recipient should see it. The postal address is printed
+ * only where the law asks for it (CAN-SPAM in the US, CASL in Canada); for
+ * everyone else the website link identifies the sender and the address stays
+ * off. The send gate still reads the full signature, so a US or Canadian send
+ * without an address on file is refused, not sent without one.
+ */
+export const signatureForRecipient = (signature, countryCode) =>
+  signature?.postalAddress && !postalAddressRequiredFor(countryCode)
+    ? { ...signature, postalAddress: null }
+    : signature;
+
 export const resolveSignature = async ({ signatureId = undefined, account = null } = {}) => {
   if (signatureId === null) return null;
   if (signatureId) {
