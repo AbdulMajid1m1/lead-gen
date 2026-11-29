@@ -1,0 +1,12 @@
+{
+  "name": "concept-studio",
+  "private": true,
+  "type": "module",
+  "description": "Renders a website concept image for each researched lead, to send with the first email.",
+  "scripts": {
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.64.1"
+  }
+}
